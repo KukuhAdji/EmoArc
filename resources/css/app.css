@@ -1,0 +1,121 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source "../**/*.blade.php";
+@source "../**/*.js";
+@source "../**/*.vue";
+
+@theme {
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-display: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+    --font-futuristic: 'Orbitron', 'Space Grotesk', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+    html {
+        scroll-behavior: smooth;
+        background-color: #061229;
+        color: #e2eeff;
+        font-family: var(--font-sans);
+    }
+
+    body {
+        background:
+            radial-gradient(circle at 15% 18%, rgba(29, 78, 216, 0.32) 0%, transparent 45%),
+            radial-gradient(circle at 85% 22%, rgba(14, 165, 233, 0.22) 0%, transparent 42%),
+            radial-gradient(circle at 50% 80%, rgba(30, 58, 138, 0.38) 0%, transparent 55%),
+            linear-gradient(180deg, #061229 0%, #091b3e 45%, #071633 100%);
+        min-height: 100vh;
+        overflow-x: hidden;
+    }
+}
+
+/* Custom futuristic utilities & animations */
+.font-display {
+    font-family: var(--font-display);
+}
+
+.font-futuristic {
+    font-family: var(--font-futuristic);
+}
+
+.font-mono-tech {
+    font-family: var(--font-mono);
+}
+
+.glass-navy {
+    background: linear-gradient(145deg, rgba(12, 31, 71, 0.78) 0%, rgba(7, 20, 48, 0.86) 100%);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(96, 165, 250, 0.22);
+}
+
+.glass-card-hover {
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 0.35s ease,
+                box-shadow 0.35s ease;
+}
+
+.glass-card-hover:hover {
+    transform: translateY(-4px);
+    border-color: rgba(56, 189, 248, 0.55);
+    box-shadow: 0 20px 45px -15px rgba(14, 165, 233, 0.28);
+}
+
+.text-gradient-neural {
+    background: linear-gradient(135deg, #60a5fa 0%, #38bdf8 48%, #a5f3fc 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.btn-neural-primary {
+    background: linear-gradient(135deg, #1d4ed8 0%, #0284c7 52%, #0ea5e9 100%);
+    box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.16), 0 14px 30px -8px rgba(14, 165, 233, 0.5);
+    transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-neural-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.25), 0 18px 36px -6px rgba(56, 189, 248, 0.65);
+    filter: brightness(1.08);
+}
+
+@keyframes floatSlow {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-8px); }
+}
+
+@keyframes floatDelayed {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(7px); }
+}
+
+@keyframes wavePulse {
+    0%, 100% { transform: scaleY(0.35); opacity: 0.55; }
+    50% { transform: scaleY(1); opacity: 1; }
+}
+
+@keyframes scanBeam {
+    0%, 100% { top: 10%; opacity: 0.35; }
+    50% { top: 86%; opacity: 0.95; }
+}
+
+.animate-float-slow {
+    animation: floatSlow 5.5s ease-in-out infinite;
+}
+
+.animate-float-delayed {
+    animation: floatDelayed 6.2s ease-in-out infinite;
+}
+
+.animate-wave-bar {
+    animation: wavePulse 1.8s ease-in-out infinite;
+    transform-origin: center;
+}
+
+.animate-scan-beam {
+    animation: scanBeam 3.2s ease-in-out infinite;
+}
