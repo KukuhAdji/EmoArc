@@ -150,16 +150,16 @@
     @php
         // Data Anggota Kelompok & Dosen Pengampu (Silakan sesuaikan Nama & NIM lengkap kelompok Anda)
         $dosenPengampu = [
-            'nama' => 'Nama Dosen Pengampu, S.Kom., M.Kom.',
+            'nama' => 'Salamun Rohman Nudin, S.Kom., M.Kom.',
             'matakuliah' => 'Manajemen Data dan Informasi',
             'institusi' => 'Universitas Negeri Surabaya (UNESA)',
         ];
 
         $anggotaKelompok = [
-            ['nama' => 'Kukuh (Anggota 1)', 'nim' => '23051204XXX'],
-            ['nama' => 'Nama Anggota Kelompok 2', 'nim' => '23051204XXX'],
-            ['nama' => 'Nama Anggota Kelompok 3', 'nim' => '23051204XXX'],
-            ['nama' => 'Nama Anggota Kelompok 4', 'nim' => '23051204XXX'],
+            ['nama' => 'Widirga Putri Aditya Wardaningtyas', 'nim' => '23091397079'],
+            ['nama' => 'Dickrullah Brilian Akbar', 'nim' => '23091397087'],
+            ['nama' => 'Roberto Christian', 'nim' => '23091397101'],
+            ['nama' => 'Kukuh Adji Pramuktilaksono', 'nim' => '23091397103'],
         ];
     @endphp
 

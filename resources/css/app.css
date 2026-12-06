@@ -103,6 +103,11 @@
     50% { top: 86%; opacity: 0.95; }
 }
 
+@keyframes faceBoxScan {
+    0%, 100% { top: 0%; opacity: 0.65; }
+    50% { top: calc(100% - 2px); opacity: 1; }
+}
+
 .animate-float-slow {
     animation: floatSlow 5.5s ease-in-out infinite;
 }
@@ -118,4 +123,8 @@
 
 .animate-scan-beam {
     animation: scanBeam 3.2s ease-in-out infinite;
+}
+
+.animate-face-box-scan {
+    animation: faceBoxScan 3s ease-in-out infinite;
 }

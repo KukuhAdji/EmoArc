@@ -70,15 +70,18 @@
                     </div>
                 </div>
 
-                <!-- RIGHT COLUMN: Clean Face Illustration & Scan Animation Only -->
-                <div class="lg:col-span-6 flex items-center justify-center">
-                    <div class="relative w-full overflow-hidden rounded-3xl shadow-2xl shadow-blue-950/70">
-                        <img src="{{ asset('images/face-analysis-hero.jpg') }}"
+                <!-- RIGHT COLUMN: Frameless Transparent Face Illustration & Precision Scan Beam -->
+                <div class="lg:col-span-6 flex items-center justify-center lg:justify-end">
+                    <div class="relative w-full max-w-[560px] mx-auto lg:ml-auto lg:mr-0 translate-x-4 sm:translate-x-6 lg:translate-x-8 xl:translate-x-12">
+                        <img src="{{ asset('images/face-analysis-hero.png') }}"
                              alt="Ilustrasi Pengolahan Citra Wajah"
-                             class="w-full aspect-[4/3] object-cover block">
+                             class="w-full h-auto block select-none pointer-events-none">
 
-                        <!-- Animated Scan Beam -->
-                        <div class="absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-300/90 to-transparent shadow-[0_0_14px_#38bdf8] animate-scan-beam pointer-events-none"></div>
+                        <!-- Precision Scan Zone Locked Strictly Inside the Cyan Face Bounding Box -->
+                        <div class="absolute overflow-hidden pointer-events-none"
+                             style="left: 9.15%; top: 24.35%; width: 44.85%; height: 55.20%;">
+                            <div class="absolute inset-x-0 h-[2px] bg-gradient-to-r from-cyan-400/40 via-cyan-200 to-cyan-400/40 shadow-[0_0_12px_2px_rgba(56,189,248,0.95)] animate-face-box-scan"></div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -256,10 +259,10 @@
          ===================================================================== -->
     @php
         $timPengembang = [
-            ['nama' => 'Kukuh (Anggota 1)', 'nim' => '23051204XXX', 'peran' => 'Machine Learning & Web Developer'],
-            ['nama' => 'Nama Anggota Kelompok 2', 'nim' => '23051204XXX', 'peran' => 'Dataset & Preprocessing Engineer'],
-            ['nama' => 'Nama Anggota Kelompok 3', 'nim' => '23051204XXX', 'peran' => 'Frontend & UI/UX Designer'],
-            ['nama' => 'Nama Anggota Kelompok 4', 'nim' => '23051204XXX', 'peran' => 'Model Evaluation & Documentation'],
+            ['nama' => 'Widirga Putri Aditya Wardaningtyas', 'nim' => '23091397079', 'peran' => 'Data Engineer'],
+            ['nama' => 'Dickrullah Brilian Akbar', 'nim' => '23091397087', 'peran' => 'Fullstack Web Developer'],
+            ['nama' => 'Roberto Christian', 'nim' => '23091397101', 'peran' => 'UI/UX Designer'],
+            ['nama' => 'Kukuh Adji Pramuktilaksono', 'nim' => '23091397103', 'peran' => 'AI Fullstack Engineer'],
         ];
     @endphp
 
