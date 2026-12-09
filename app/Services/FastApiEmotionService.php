@@ -24,7 +24,7 @@ class FastApiEmotionService
 
     public function health(): array
     {
-        $response = $this->client()->timeout(5)->get('/api/v1/health');
+        $response = $this->client()->timeout(8)->get('/api/v1/health');
         $response->throw();
 
         return $response->json();

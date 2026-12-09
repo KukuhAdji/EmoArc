@@ -255,9 +255,9 @@
     @push('scripts')
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            const API_HEALTH = "{{ route('api.emotion.health') }}";
-            const API_UPLOAD = "{{ route('api.emotion.predict') }}";
-            const API_FRAME  = "{{ route('api.emotion.predict-frame') }}";
+            const API_HEALTH = '/api/emotion/health';
+            const API_UPLOAD = '/api/emotion/predict';
+            const API_FRAME  = '/api/emotion/predict-frame';
 
             const statusBadge = document.getElementById('fastapi-status-badge');
             const statusDot   = document.getElementById('fastapi-status-dot');
@@ -304,28 +304,42 @@
                 alertBox.classList.add('hidden');
             };
 
-            // 1. Check FastAPI Health Status
-            const checkHealth = async () => {
+            // 1. Check FastAPI Health Status (mendukung auto-retry saat server AI baru aktif)
+            let healthRetryCount = 0;
+            let healthRetryTimer = null;
+
+            const checkHealth = async (isAutoRetry = false) => {
+                if (!isAutoRetry) {
+                    healthRetryCount = 0;
+                    if (healthRetryTimer) clearTimeout(healthRetryTimer);
+                }
                 statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
-                statusText.textContent = 'Memeriksa FastAPI...';
+                statusText.textContent = isAutoRetry ? 'Menghubungkan ulang Server AI...' : 'Memeriksa Server AI...';
                 try {
                     const res = await fetch(API_HEALTH, { headers: { 'Accept': 'application/json' } });
                     const data = await res.json();
                     if (res.ok && data.online) {
                         statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
                         statusText.textContent = 'FastAPI Online • ArcFace Ready';
+                        healthRetryCount = 0;
+                        return;
+                    }
+                    throw new Error('offline');
+                } catch (e) {
+                    if (healthRetryCount < 10) {
+                        healthRetryCount += 1;
+                        statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+                        statusText.textContent = `Server AI bersiap (${healthRetryCount}/10)...`;
+                        healthRetryTimer = setTimeout(() => checkHealth(true), 6000);
                     } else {
                         statusDot.className = 'w-2 h-2 rounded-full bg-rose-400';
-                        statusText.textContent = 'FastAPI Offline (Port 8001)';
+                        statusText.textContent = 'Server AI Offline — Klik untuk cek ulang';
                     }
-                } catch (e) {
-                    statusDot.className = 'w-2 h-2 rounded-full bg-rose-400';
-                    statusText.textContent = 'FastAPI Offline (Port 8001)';
                 }
             };
 
-            statusBadge.addEventListener('click', checkHealth);
-            checkHealth();
+            statusBadge.addEventListener('click', () => checkHealth(false));
+            checkHealth(false);
 
             // 2. Clear & Draw Face Bounding Box on Overlay Canvas
             const clearBbox = () => {

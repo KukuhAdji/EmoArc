@@ -1,0 +1,9 @@
+/vendor
+/node_modules
+/public/hot
+/tests
+/storage/logs/*
+.env
+.env.backup
+.git
+.vscode
