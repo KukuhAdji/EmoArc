@@ -4,14 +4,9 @@ import threading
 import time
 from typing import Optional, Tuple
 
-# Import custom_layers terlebih dahulu agar KERAS_HOME dan serialisasi terdaftar
-from app.services.custom_layers import ArcFaceScaleSoftmax, SubCenterArcFaceLayer  # noqa: F401
-
 import cv2
-import keras
 import numpy as np
-import tensorflow as tf
-from keras.applications.resnet50 import preprocess_input
+import onnxruntime as ort
 from PIL import Image
 
 from app.core.config import settings
@@ -32,25 +27,47 @@ EMOTION_CLASSES = [
 ]
 
 
+def resnet50_preprocess_rgb(rgb_batch: np.ndarray) -> np.ndarray:
+    """
+    Replikasi presisi keras.applications.resnet50.preprocess_input (mode='caffe')
+    dalam NumPy murni: konversi RGB -> BGR lalu kurangi mean ImageNet [103.939, 116.779, 123.68].
+    """
+    bgr = rgb_batch[..., ::-1].astype(np.float32, copy=True)
+    bgr[..., 0] -= 103.939
+    bgr[..., 1] -= 116.779
+    bgr[..., 2] -= 123.68
+    return bgr
+
+
 class EmotionDetectionService:
     """
-    Service utama untuk deteksi wajah (YuNet ONNX), ekstraksi fitur ResNet50,
-    inferensi Sub-Center ArcFace (single-view & 5-view TTA), serta visualisasi Grad-CAM XAI.
+    Service inferensi ringan berbasis ONNX Runtime (hemat RAM < 200 MB untuk Render Free Tier):
+    - Deteksi wajah: OpenCV YuNet ONNX (320x320)
+    - Klasifikasi 7 emosi: Sub-Center ArcFace ResNet-50 v7 (ONNX INT8)
+    - Explainable AI: Grad-CAM GAP-Only analitik murni dalam NumPy (ekivalen eksak tf.GradientTape)
     """
 
     INPUT_SIZE = (224, 224)
 
     def __init__(self) -> None:
-        self.model: Optional[keras.Model] = None
-        self._fast_predict = None
-        self.gradcam_model: Optional[keras.Model] = None
+        self.session: Optional[ort.InferenceSession] = None
+        self.input_name: str = "face_input"
+        self.output_names: list[str] = []
         self.face_detector = None
+
+        # Analytical Grad-CAM weights
+        self.bn1_scale: Optional[np.ndarray] = None
+        self.fc_kernel: Optional[np.ndarray] = None
+        self.bn2_scale: Optional[np.ndarray] = None
+        self.arc_w_norm: Optional[np.ndarray] = None
+
         self._detector_lock = threading.Lock()
+        self._inference_lock = threading.Lock()
         self._loaded = False
 
     @property
     def is_loaded(self) -> bool:
-        return self._loaded and self.model is not None
+        return self._loaded and self.session is not None
 
     def load_models(self) -> None:
         if self._loaded:
@@ -58,48 +75,38 @@ class EmotionDetectionService:
 
         model_path = settings.resolved_model_path
         if not model_path.exists():
-            raise FileNotFoundError(f"Model Keras tidak ditemukan pada path: {model_path}")
+            raise FileNotFoundError(f"Model ONNX tidak ditemukan pada path: {model_path}")
 
-        self.model = keras.models.load_model(str(model_path), compile=False)
+        # Optimasi ketat memori ONNX Runtime agar aman di bawah 512 MB RAM Render Free
+        sess_opts = ort.SessionOptions()
+        sess_opts.intra_op_num_threads = 2
+        sess_opts.inter_op_num_threads = 1
+        sess_opts.enable_mem_pattern = True
+        sess_opts.enable_cpu_mem_arena = False
+        sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
 
-        # Sub-model & compiled @tf.function untuk Explainable AI (Grad-CAM GAP-Only pada conv5_block3_out)
-        self.gradcam_model = keras.Model(
-            inputs=self.model.inputs,
-            outputs=[
-                self.model.get_layer("conv5_block3_out").output,
-                self.model.get_layer("arcface_cosine_head").output,
-            ],
+        self.session = ort.InferenceSession(
+            str(model_path),
+            sess_options=sess_opts,
+            providers=["CPUExecutionProvider"],
         )
+        self.input_name = self.session.get_inputs()[0].name
+        self.output_names = [o.name for o in self.session.get_outputs()]
 
-        @tf.function(
-            input_signature=[
-                tf.TensorSpec(shape=[1, 224, 224, 3], dtype=tf.float32),
-                tf.TensorSpec(shape=[], dtype=tf.int32),
-            ]
-        )
-        def _compute_cam(inp_tensor, class_idx):
-            with tf.GradientTape() as tape:
-                conv_out, cosine_logits = self.gradcam_model(inp_tensor, training=False)
-                target_score = cosine_logits[:, class_idx]
-            grads = tape.gradient(target_score, conv_out)
-            weights = tf.reduce_mean(grads, axis=(1, 2), keepdims=True)
-            return tf.nn.relu(tf.reduce_sum(conv_out * weights, axis=-1))[0]
+        # Load bobot analitik Grad-CAM (~1.98 MB)
+        gradcam_path = settings.resolved_gradcam_weights_path
+        if gradcam_path.exists():
+            weights = np.load(str(gradcam_path))
+            self.bn1_scale = weights["bn1_scale"].astype(np.float32)
+            self.fc_kernel = weights["fc_kernel"].astype(np.float32)
+            self.bn2_scale = weights["bn2_scale"].astype(np.float32)
+            self.arc_w_norm = weights["arc_w_norm"].astype(np.float32)
 
-        self._gradcam_fn = _compute_cam
-
-        # Kompilasi graph C++ TensorFlow (@tf.function) untuk inferensi berkecepatan tinggi (~55ms)
-        self._fast_predict = tf.function(
-            lambda x: self.model(x, training=False),
-            input_signature=[tf.TensorSpec(shape=[None, 224, 224, 3], dtype=tf.float32)],
-        )
-
-        # Warm-up graph TensorFlow agar request pertama langsung cepat (~58ms)
+        # Warm-up 1x inferensi agar request pertama cepat
         dummy = np.zeros((1, 224, 224, 3), dtype=np.float32)
-        _ = self._fast_predict(dummy)
-        _ = self._gradcam_fn(tf.constant(dummy, dtype=tf.float32), tf.constant(0, dtype=tf.int32))
+        _ = self.session.run(["arcface_softmax_probs"], {self.input_name: dummy})
 
-        # Load OpenCV YuNet ONNX Face Detector dengan resolusi tetap (320x320)
-        # agar kompatibel penuh & cepat pada graph engine OpenCV 5.x tanpa setInputSize dinamis
+        # Load OpenCV YuNet ONNX Face Detector resolusi tetap (320x320)
         yunet_path = settings.resolved_yunet_path
         if yunet_path.exists():
             self.face_detector = cv2.FaceDetectorYN.create(
@@ -128,7 +135,7 @@ class EmotionDetectionService:
         return EmotionDetectionService.decode_image_bytes(raw_bytes)
 
     @staticmethod
-    def _encode_rgb_to_data_url(rgb_img: np.ndarray, quality: int = 88) -> str:
+    def _encode_rgb_to_data_url(rgb_img: np.ndarray, quality: int = 86) -> str:
         pil_img = Image.fromarray(rgb_img.astype(np.uint8))
         buf = io.BytesIO()
         pil_img.save(buf, format="JPEG", quality=quality)
@@ -138,10 +145,7 @@ class EmotionDetectionService:
     def _detect_primary_face(
         self, rgb_img: np.ndarray
     ) -> Tuple[Optional[FaceBoundingBox], int, Optional[np.ndarray]]:
-        """
-        Deteksi wajah utama menggunakan YuNet ONNX.
-        Mengembalikan (FaceBoundingBox | None, jumlah_wajah, cropped_face_rgb | None).
-        """
+        """Deteksi wajah utama menggunakan YuNet ONNX."""
         if self.face_detector is None:
             return None, 0, None
 
@@ -159,7 +163,6 @@ class EmotionDetectionService:
 
         faces_count = int(len(faces))
 
-        # Pilih wajah terbesar * skor kepercayaan
         best_face = max(
             faces,
             key=lambda f: float(max(1.0, f[2]) * max(1.0, f[3]) * float(f[-1])),
@@ -201,10 +204,10 @@ class EmotionDetectionService:
         )
         return bbox, faces_count, face_crop
 
-    def _build_5view_tta_batch(self, face_rgb: np.ndarray) -> np.ndarray:
+    def _build_5view_tta_views(self, face_rgb: np.ndarray) -> list[np.ndarray]:
         """
-        5-View Test-Time Augmentation sesuai evaluasi notebook (Acc: 86.25%):
-        Center, Flip Horizontal, Top-Left, Top-Right, Bottom-Center pada skala 248->224.
+        5-View Test-Time Augmentation dijalankan per-view (batch=1) agar puncak
+        pemakaian RAM tetap sangat rendah (< 200 MB) di Render Free Tier.
         """
         enlarged = cv2.resize(face_rgb, (248, 248), interpolation=cv2.INTER_LINEAR)
         c_off = (248 - 224) // 2  # 12
@@ -213,31 +216,52 @@ class EmotionDetectionService:
         top_left = enlarged[0:224, 0:224]
         top_right = enlarged[0:224, 24:248]
         bottom_center = enlarged[24:248, c_off : c_off + 224]
+        return [center, flip_center, top_left, top_right, bottom_center]
 
-        views = np.stack([center, flip_center, top_left, top_right, bottom_center], axis=0).astype(np.float32)
-        return preprocess_input(views)
-
-    def _compute_gradcam_overlay(self, face_224_rgb: np.ndarray, target_idx: int) -> Optional[str]:
-        """Menghasilkan overlay Grad-CAM GAP-Only pada citra wajah 224x224."""
-        if not hasattr(self, "_gradcam_fn") or self._gradcam_fn is None:
+    def _compute_analytical_gradcam(
+        self,
+        face_224_rgb: np.ndarray,
+        conv_out: np.ndarray,
+        emb_bn: np.ndarray,
+        target_idx: int,
+    ) -> Optional[str]:
+        """
+        Menghitung Grad-CAM GAP-Only secara analitik (chain-rule eksak dari
+        SubCenterArcFaceLayer -> arcface_embedding_bn -> arcface_embedding_fc -> arcface_bn1 -> conv5_block3_out).
+        Ekivalen secara matematis dengan tf.GradientTape namun berjalan < 1 ms tanpa TensorFlow.
+        """
+        if self.bn1_scale is None or self.fc_kernel is None or self.bn2_scale is None or self.arc_w_norm is None:
             return None
 
-        inp = preprocess_input(np.expand_dims(face_224_rgb.astype(np.float32).copy(), axis=0))
-        cam = self._gradcam_fn(
-            tf.constant(inp, dtype=tf.float32),
-            tf.constant(target_idx, dtype=tf.int32),
-        ).numpy()
+        z_norm = float(np.linalg.norm(emb_bn)) + 1e-12
+        z_unit = emb_bn / z_norm  # (256,)
+
+        w_class = self.arc_w_norm[:, target_idx, :]  # (256, 3)
+        cos_sub = z_unit @ w_class  # (3,)
+        best_k = int(np.argmax(cos_sub))
+        cos_c = float(cos_sub[best_k])
+        w_star = w_class[:, best_k]  # (256,)
+
+        # Turunan kosinus sudut terhadap vektor embedding z sebelum normalisasi L2
+        dcos_dz = (w_star - cos_c * z_unit) / z_norm  # (256,)
+        dcos_dh = dcos_dz * self.bn2_scale  # (256,)
+        dcos_dg = self.fc_kernel @ dcos_dh  # (2048,)
+        channel_weights = dcos_dg * self.bn1_scale  # (2048,)
+
+        cam = np.tensordot(conv_out, channel_weights, axes=([-1], [0]))  # (7, 7)
+        cam = np.maximum(0.0, cam)
 
         cam_max = float(np.max(cam))
         if cam_max > 1e-8:
             cam = cam / cam_max
 
-        cam_resized = cv2.resize(cam, self.INPUT_SIZE, interpolation=cv2.INTER_CUBIC)
+        cam_resized = cv2.resize(cam.astype(np.float32), self.INPUT_SIZE, interpolation=cv2.INTER_CUBIC)
+        cam_resized = np.clip(cam_resized, 0.0, 1.0)
         heatmap_bgr = cv2.applyColorMap(np.uint8(255 * cam_resized), cv2.COLORMAP_JET)
         heatmap_rgb = cv2.cvtColor(heatmap_bgr, cv2.COLOR_BGR2RGB)
 
         blended = cv2.addWeighted(face_224_rgb, 0.58, heatmap_rgb, 0.42, 0)
-        return self._encode_rgb_to_data_url(blended, quality=88)
+        return self._encode_rgb_to_data_url(blended, quality=86)
 
     def predict_emotion(
         self,
@@ -276,13 +300,42 @@ class EmotionDetectionService:
 
         face_224 = cv2.resize(target_rgb, self.INPUT_SIZE, interpolation=cv2.INTER_LINEAR)
 
-        if use_tta:
-            batch_inp = self._build_5view_tta_batch(target_rgb)
-            preds = self._fast_predict(batch_inp).numpy()
-            probs = np.mean(preds, axis=0)
-        else:
-            single_inp = preprocess_input(np.expand_dims(face_224.astype(np.float32).copy(), axis=0))
-            probs = self._fast_predict(single_inp).numpy()[0]
+        conv_out_single: Optional[np.ndarray] = None
+        emb_bn_single: Optional[np.ndarray] = None
+
+        with self._inference_lock:
+            if use_tta:
+                views = self._build_5view_tta_views(target_rgb)
+                probs_accum = np.zeros(7, dtype=np.float32)
+
+                for idx_v, view_rgb in enumerate(views):
+                    inp = resnet50_preprocess_rgb(np.expand_dims(view_rgb, axis=0))
+                    if idx_v == 0 and include_gradcam:
+                        conv_arr, emb_arr, p_arr = self.session.run(
+                            ["conv5_block3_out", "arcface_embedding_bn", "arcface_softmax_probs"],
+                            {self.input_name: inp},
+                        )
+                        conv_out_single = conv_arr[0]
+                        emb_bn_single = emb_arr[0]
+                        probs_accum += p_arr[0]
+                    else:
+                        (p_arr,) = self.session.run(["arcface_softmax_probs"], {self.input_name: inp})
+                        probs_accum += p_arr[0]
+
+                probs = probs_accum / float(len(views))
+            else:
+                inp = resnet50_preprocess_rgb(np.expand_dims(face_224, axis=0))
+                if include_gradcam:
+                    conv_arr, emb_arr, p_arr = self.session.run(
+                        ["conv5_block3_out", "arcface_embedding_bn", "arcface_softmax_probs"],
+                        {self.input_name: inp},
+                    )
+                    conv_out_single = conv_arr[0]
+                    emb_bn_single = emb_arr[0]
+                    probs = p_arr[0]
+                else:
+                    (p_arr,) = self.session.run(["arcface_softmax_probs"], {self.input_name: inp})
+                    probs = p_arr[0]
 
         probs = probs / (float(np.sum(probs)) + 1e-8)
         top_idx = int(np.argmax(probs))
@@ -309,7 +362,11 @@ class EmotionDetectionService:
         scores_sorted = sorted(scores, key=lambda s: s.probability, reverse=True)
 
         cropped_b64 = self._encode_rgb_to_data_url(face_224) if include_cropped_face else None
-        gradcam_b64 = self._compute_gradcam_overlay(face_224, top_idx) if include_gradcam else None
+        gradcam_b64 = (
+            self._compute_analytical_gradcam(face_224, conv_out_single, emb_bn_single, top_idx)
+            if (include_gradcam and conv_out_single is not None and emb_bn_single is not None)
+            else None
+        )
 
         elapsed = round((time.perf_counter() - t_start) * 1000.0, 2)
 

@@ -1,0 +1,13 @@
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+.git/
+.gitignore
+.env
+.env.example
+.keras_home/
+.vscode/
+.DS_Store
+Thumbs.db

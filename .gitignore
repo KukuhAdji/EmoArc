@@ -15,8 +15,9 @@ __pycache__/
 # Keras & TensorFlow local cache
 .keras_home/
 
-# Large model weights (uncomment baris di bawah jika file .keras tidak ingin di-push ke GitHub)
-# models/*.keras
+# Large raw Keras checkpoints (gunakan model ringan ONNX di models/ untuk deploy Render)
+*.keras
+*.h5
 
 # OS / Editor files
 .DS_Store

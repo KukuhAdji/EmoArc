@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: emoarc-fastapi
+    runtime: python
+    plan: free
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: FASTAPI_API_KEY
+        value: "emoarc-secret-api-key-2026"
+      - key: REQUIRE_API_KEY
+        value: "false"
+      - key: OMP_NUM_THREADS
+        value: "2"
