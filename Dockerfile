@@ -15,9 +15,9 @@ COPY public ./public
 RUN npm run build
 
 # =========================================================================
-# Stage 2: Production PHP 8.3 + Apache Web Server (Stateless / No Database)
+# Stage 2: Production PHP 8.4 + Apache Web Server (Stateless / No Database)
 # =========================================================================
-FROM php:8.3-apache
+FROM php:8.4-apache
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
