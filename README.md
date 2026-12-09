@@ -1,6 +1,6 @@
-# EmoArc AI — ArcFace ResNet50 Emotion Detection API (Render Ready)
+# EmoArc AI — ArcFace ResNet50 Emotion Detection API (Railway Ready)
 
-Backend FastAPI untuk sistem **Deteksi Emosi Wajah Menggunakan Sub-Center ArcFace dengan basis ResNet50** (dataset AffectNet & RAF-DB / RF DAB), dioptimalkan menggunakan **ONNX Runtime (INT8 ~24 MB)** + **OpenCV YuNet ONNX** + **Explainable AI Grad-CAM GAP-Only analitik** agar berjalan cepat dan hemat memori (< 250 MB RAM) pada **Render Free Tier (512 MB RAM)**.
+Backend FastAPI untuk sistem **Deteksi Emosi Wajah Menggunakan Sub-Center ArcFace dengan basis ResNet50** (dataset AffectNet & RAF-DB / RF DAB), dioptimalkan menggunakan **ONNX Runtime (INT8 ~24 MB)** + **OpenCV YuNet ONNX** + **Explainable AI Grad-CAM GAP-Only analitik** (~149 MB RAM) sehingga sangat ringan dan cepat di-deploy pada **Railway**.
 
 ## Menjalankan Secara Lokal
 ```powershell

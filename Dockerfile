@@ -11,7 +11,7 @@ ENV PYTHONUNBUFFERED=1 \
     OMP_NUM_THREADS=2 \
     OPENBLAS_NUM_THREADS=1 \
     MKL_NUM_THREADS=1 \
-    PORT=10000
+    PORT=8000
 
 WORKDIR /app
 
@@ -23,6 +23,6 @@ COPY app ./app
 COPY models ./models
 COPY main.py ./main.py
 
-EXPOSE 10000
+EXPOSE 8000
 
-CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-10000} --workers 1"]
+CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
